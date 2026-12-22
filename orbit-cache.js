@@ -1,4 +1,4 @@
-const version='orbit-blast-170';
+const version='orbit-blast-171';
 const home=new URL('index.html',self.registration.scope).href;
 function isGame(response){
  return response.ok && response.type==='basic' && response.headers.get('content-type')?.includes('text/html');
