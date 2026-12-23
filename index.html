@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Pick 'EM Up! · Orbit Blast 1.8.0</title>
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Pick 'EM Up! · Orbit Blast 1.8.1</title>
 <style>
 *{box-sizing:border-box;touch-action:manipulation}
 body{margin:0;height:100dvh;background:linear-gradient(#76d7ee,#fff6cd 67%,#b8df76 67%);color:#243d49;font: bold 18px system-ui;overflow:hidden;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));display:flex;flex-direction:column}
@@ -261,60 +261,96 @@ save.alpha=clamp(+save.alpha||70,10,100)
 const localize=(en,th,zh=en)=>save.lang==='th'?th:save.lang==='zh'?zh:en
 let town=false,landData=null,walkTarget=null
 const landmarks=[
- [0,8,'Village square','ลานหมู่บ้าน','村庄广场'],
- [-68,-68,'Lookout','ยอดเขา','山顶'],
- [15,-34,'Blue Lake','ทะเลสาบ','湖畔'],
- [69,-9,'Mall site','พื้นที่ห้าง','商场用地'],
- [34,86,'Sunrise Beach','ชายหาด','沙滩'],
- [-77,26,'Farm site','พื้นที่ฟาร์ม','农场用地'],
- [-52,56,'Lily Pond','บ่อน้ำ','池塘']
+ [0,8,'Town square','ลานกลาง','广场'],
+ [58,-76,'Summit','ยอดเขา','山顶'],
+ [-19,6,'Lake','ทะเลสาบ','湖边'],
+ [27,32,'Mall','ห้าง','商城'],
+ [41,103,'Beach','หาดทราย','海滩'],
+ [-67,-30,'Grand Farm','ฟาร์มใหญ่','大农场'],
+ [69,59,'Bomb Arena','สนามระเบิด','爆破场'],
+ [-61,62,'Kart Circuit','สนามโกคาร์ท','卡丁车'],
+ [-12,80,'Funfair','สวนสนุก','游乐园'],
+ [66,6,'City Farm','ฟาร์มเมือง','小农场'],
+ [-77,-78,'Lighthouse','ประภาคาร','灯塔']
 ]
 const townName=a=>localize(...a.slice(2))
+const climb=[[87,-14],[94,-27],[84,-35],[38,-35],[26,-41],[28,-49],[40,-53],[77,-53],[87,-59],[84,-67],[74,-71],[58,-76]]
+const ringRoad=[[-99,8],[-88,-50],[-52,-58],[-15,-42],[2,-24],[39,-14],[87,-14],[99,13],[97,64],[67,76],[18,61],[-21,60],[-33,75],[-80,77],[-98,55]]
+const race=[[-85,45],[-74,29],[-58,29],[-55,40],[-46,44],[-35,37],[-29,45],[-38,55],[-62,53],[-72,62],[-87,61]]
 function generateLand(){
  const {sin,cos,hypot,min,max,abs}=Math
  const ease=v=>(v=clamp(v,0,1),v*v*(3-2*v))
- const trails=[]
- function path(...points){
-  for(let i=1;i<points.length;i++){
-   let [x,z]=points[i-1],u=points[i][0]-x,v=points[i][1]-z
-   trails.push([x,z,u,v,1/(u*u+v*v)])
+ function segments(arr,closed=false){
+  const pts=[]
+  for(let j=0;j<arr.length-(closed?0:1);j++){
+   function get(i){return arr[closed?(i+arr.length)%arr.length:clamp(i,0,arr.length-1)]}
+   const a=get(j-1),b=get(j),c=get(j+1),d=get(j+2)
+   for(let i=0;i<8;i++){
+    const t=i/8
+    pts.push(b.map((v,h)=>v+.5*t*((c[h]-a[h])+t*((2*a[h]-5*v+4*c[h]-d[h])+t*(3*v-a[h]-3*c[h]+d[h])))))
+   }
   }
+  pts.push(closed?arr[0]:arr[arr.length-1])
+  let len=0
+  const out=pts.slice(1).map(([x,z],i)=>{
+   const [a,b]=pts[i],u=x-a,v=z-b,h=hypot(u,v),l=len;len+=h
+   return [a,b,u,v,1/(h*h),l,h]
+  })
+  out.lengthM=len;out.buckets=new Map()
+  for(const a of out){
+   for(let x=Math.floor((Math.min(a[0],a[0]+a[2])-14)/16);x<=Math.floor((Math.max(a[0],a[0]+a[2])+14)/16);x++)
+    for(let z=Math.floor((Math.min(a[1],a[1]+a[3])-14)/16);z<=Math.floor((Math.max(a[1],a[1]+a[3])+14)/16);z++){
+     let k=x+z*64;if(!out.buckets.has(k))out.buckets.set(k,[]);out.buckets.get(k).push(a)
+    }
+  }
+  return out
  }
- path([0,8],[-22,1],[-44,-7],[-67,-12],[-86,-20],[-54,-32],[-88,-45],[-57,-58],[-68,-68])
- path([0,8],[8,-10],[15,-34])
- path([0,8],[23,6],[47,-5],[69,-9],[81,6],[83,25],[90,37])
- path([0,8],[10,30],[26,51],[32,80],[39,100])
- path([-44,-7],[-59,18],[-77,26],[-65,43],[-52,56],[-30,55],[10,30])
- path([69,-9],[62,-30],[46,-42])
+ const road=segments(ringRoad,true),circuit=segments(race,true),hill=segments(climb)
+ const streets=[segments([[-93,-8],[-55,-12],[-25,-14],[0,8],[44,10],[96,23]]),segments([[0,-26],[0,8],[0,43],[0,62]]),segments([[-29,45],[0,43],[49,42],[98,27]])]
+ const paths=[segments([[-77,-78],[-66,-63],[-67,-30],[-59,-12]]),segments([[-32,-13],[-19,6]]),segments([[66,10],[66,6],[68,-13]]),segments([[28,10],[27,32],[28,43]]),segments([[42,43],[39,69],[41,103]]),segments([[-12,60],[-12,80]]),segments([[68,37],[69,59],[69,75]])]
+ let along
+ function near(x,z,segs){
+  along=0;const list=segs.buckets.get(Math.floor(x/16)+Math.floor(z/16)*64);if(!list)return 14;let best=196
+  for(let i=0;i<list.length;i++){
+   const a=list[i],u=x-a[0],v=z-a[1],q=(u*a[2]+v*a[3])*a[4],t=q<0?0:q>1?1:q
+   const d=(u-a[2]*t)**2+(v-a[3]*t)**2
+   if(d<best){best=d;along=(a[5]+t*a[6])/segs.lengthM}
+  }
+  return Math.sqrt(best)
+ }
  const count=257*257,fields=new Float32Array(count*9)
  function sample(x,z,i){
-  const sea=(1-hypot((x+4)/120,(z+6)/110))*111+3*sin(.106*x+.09*z)+4*cos(.12*z-.07*x)+1.7*sin(.19*x-.13*z)-12*ease(x/70)*ease(z/45)
-  const lake=(hypot((x-15)/34,(z+61)/25)-1)*26+1.6*sin(x*.19+z*.06)+.85*sin(z*.23)
-  const pond=(hypot((x+53)/14,(z-68)/10)-1)*11+.7*cos(x*.38)
-  const shore=min(sea,lake,pond)
-  const rock=hypot((x+72)*1.07,(z+74)*.84)+1.6*sin(.18*x)+sin(z*.25)
-  let m=0
-  for(const [r,h] of [[61,6],[48,7],[34,6],[21,7]])m+=h*ease((r-rock)/11)
-  m=max(m,26*ease((-z-9)/63)*ease((39-abs(x+71))/15)*ease((z+112)/32))
-  const ridge=13*ease((14-sea)/12)*ease((-z-46)/26)*ease((lake+2)/12)
-  const plain=ease((hypot(x,z-8)-13)/15)*ease((hypot(x-69,z+9)-15)/10)*ease((hypot(x+77,z-26)-14)/10)
-  const hills=plain*(1.7+.85*sin(.088*x+.04*z)+.53*cos(.14*z)+.28*sin(.22*x-.16*z))
-  let h=(2+hills+m+ridge)*ease(shore/18)+.10*min(6,max(0,shore))
-  const coast=sea<lake&&sea<pond
-  let best=1e4
-  for(let n=0;n<trails.length;n++){
-   const a=trails[n],u=x-a[0],v=z-a[1],t=clamp((u*a[2]+v*a[3])*a[4],0,1)
-   best=min(best,(u-a[2]*t)**2+(v-a[3]*t)**2)
-  }
-  const road=(hypot((x-1)/56,(z-11)/32)-1)*39+1.8*sin(x*.071+z*.09)+1.6*sin(z*.133)
-  fields.set([x,h,z,shore,coast?1:0,Math.sqrt(best),road,0,0],i)
+  const sea=110*(1-(abs(x/120)**4+abs(z/108)**4)**.25)+2.3*sin(x*.16-z*.07)+2.7*cos(z*.17+x*.05)+1.4*sin(z*.28+x*.21)
+  const lake=(hypot((x+41)/21,(z-8)/14)-1)*14+.9*sin(x*.23)
+  const river=abs(x-(-39+max(0,z-16)*.64+5*sin(z*.115)))-3.5+max(0,11-z)
+  const water=min(lake,river)
+  let shore=min(sea,water)
+  let r=near(x,z,road)
+  for(const a of streets)r=min(r,near(x,z,a))
+  const isTrack=x<-17&&z>16?near(x,z,circuit):120
+  const run=x>8&&z<-7?near(x,z,hill):130,progress=along
+  const ramp=26*(progress-.42*sin(progress*6.283185)/6.283185)
+  const D=hypot((x-57)*.87,(z+76)*1.1)+sin(x*.24)+sin(z*.27)
+  let peak=0
+  for(const [rad,lift] of [[53,5],[41,7],[29,7],[18,7]])peak+=ease((rad-D)/8)*lift
+  peak*=ease((-z-18)/16)*ease((sea-5)/14)*ease((x-8)/12)
+  peak=peak+(ramp-peak)*ease((10-run)/6)
+  let trail=130
+  for(const a of paths)trail=min(trail,near(x,z,a))
+  const flat=min(r,isTrack)
+  const pad=min(max(abs(x+60)-32,abs(z-46)-22),max(abs(x-69)-23,abs(z-56)-14),max(abs(x+12)-22,abs(z-80)-12),max(abs(x-27)-16,abs(z-24)-11))
+  shore=max(shore,9-7*max(0,min(flat-4,pad)))
+  const base=3*ease(shore/7)
+  const h=base+peak*(1-ease((7-r)/3))
+  const street=min(r,run)
+  fields.set([x,h,z,shore,sea<water?1:0,trail,street,0,0],i)
  }
  for(let z=0;z<=256;z++)for(let x=0;x<=256;x++)sample(x-128,z-128,(z*257+x)*9)
  const geometry=new Float32Array((256*256+4)*6*9),pieces=[]
  let ptr=0
  for(let z=1;z<256;z++)for(let x=1;x<256;x++){
   const i=(z*257+x)*9,dx=(fields[i+10]-fields[i-8])*.5,dz=(fields[i+2314]-fields[i-2312])*.5
-  fields[i+7]=Math.hypot(dx,dz)
+  fields[i+7]=x<112&&z>144?-Math.min(15,near(x-128,z-128,circuit)):Math.hypot(dx,dz)
   fields[i+8]=(.89+.45*dx+.35*dz)/Math.hypot(1,dx,dz)
  }
  function put(i){for(let a=0;a<9;a++)geometry[ptr++]=fields[i+a]}
@@ -330,7 +366,99 @@ function generateLand(){
   for(const [a,b] of [[x,z],[X,z],[x,Z],[X,z],[x,Z],[X,Z]]){
    geometry.set([a,0,b,-38,1,8,14,0,1],ptr);ptr+=9
   }
- return {fields,geometry,pieces}
+ const props=[],obstacles=[]
+ function tri(a,b,c,col,f=1){
+  const rgb=col.match(/../g).map(h=>parseInt(h,16)*f/255)
+  for(const v of [a,b,c])props.push(...v,...rgb,999,0,0)
+ }
+ function quad(a,b,c,d,col,f){tri(a,b,c,col,f);tri(a,c,d,col,f)}
+ const cream='fff0cd',red='ea523c',blue='386885',wood='9b5431',gold='ffbf32'
+ function box(x,y,z,a,b,d,col,solid=false){
+  if(solid)obstacles.push([x,z,a/2+.38,d/2+.38])
+  const A=x-a/2,C=x+a/2,B=z-d/2,D=z+d/2,H=y+b
+  quad([A,H,B],[C,H,B],[C,H,D],[A,H,D],col,1.08)
+  quad([A,y,D],[C,y,D],[C,H,D],[A,H,D],col,.89)
+  quad([C,y,B],[A,y,B],[A,H,B],[C,H,B],col,.69)
+  for(const t of [A,C])quad([t,y,D],[t,y,B],[t,H,B],[t,H,D],col,t===A?.95:.74)
+ }
+ function cone(x,y,z,r,R,h,col,N=12){
+  const pt=(i,r,h)=>[x+Math.cos(i*6.283185/N)*r,y+h,z+Math.sin(i*6.283185/N)*r]
+  for(let i=0;i<N;i++){
+   quad(pt(i,r,0),pt(i+1,r,0),pt(i+1,R,h),pt(i,R,h),col,.86-.17*Math.cos(i*6.283185/N))
+   if(R)tri(pt(i,R,h),pt(i+1,R,h),[x,y+h,z],col,1.08)
+  }
+ }
+ function barn(x,z,a){
+  box(x,3,z,12*a,7*a,9*a,red,true)
+  for(let side of [-1,1]){
+   quad([x,3+11*a,z-5*a],[x,3+11*a,z+5*a],[x+side*7*a,3+6.7*a,z+5*a],[x+side*7*a,3+6.7*a,z-5*a],blue,side>0?.88:1.22)
+   tri([x,3+11*a,z+4.5*a],[x-6*a,3+7*a,z+4.5*a],[x+6*a,3+7*a,z+4.5*a],red)
+  }
+  box(x,3,z+4.6*a,5*a,5.6*a,.24,cream);box(x,3,z+4.8*a,4*a,5*a,.2,wood)
+  cone(x+8*a,3,z-2*a,2*a,2*a,9*a,cream);cone(x+8*a,3+9*a,z-2*a,2.4*a,0,2*a,red)
+  obstacles.push([x+8*a,z-2*a,2*a+.4,2*a+.4])
+ }
+ barn(-68,-39,1);barn(66,-3,.57)
+ for(let i=0;i<5;i++)box(-81+i*5,3.01,-22,4,.08,9,i%2?'edb842':'ffd867')
+ for(let i=0;i<4;i++)box(55+i*2.4,3.01,-2,1.8,.09,9,i%2?'69a348':'e8b547')
+ const lightY=fields[((-84+128)*257+51)*9+1]
+ for(let j=0;j<5;j++)cone(-77,lightY+3*j,-84,3.5-j*.34,3.16-j*.34,3,j%2?red:cream)
+ cone(-77,lightY+15,-84,2.8,2.8,.7,blue);cone(-77,lightY+15.7,-84,1.8,1.8,3,'ffe279');cone(-77,lightY+18.7,-84,2.7,0,2.6,red)
+ obstacles.push([-77,-84,3.9,3.9])
+ box(27,3,23,27,7,12,cream,true)
+ for(let i=0;i<7;i++)box(15+i*4,3.15,29.1,3.2,5.8,.3,'60c5dd')
+ for(const x of [18,36])box(x,10,23,10,1.3,13,'45b9ad')
+ for(let i=0;i<9;i++)box(23+i,10,23,1.03,1+Math.sqrt(21-(i-4)**2),13,i%2?'6cd7ed':'99e8ec')
+ for(let i=0;i<9;i++)box(15+i*3,8.4,29.75,3,.6,2.1,i%2?cream:'ff7473')
+ // Checkerboard arena gates and practice blocks
+ for(let i=0;i<14;i++)for(const z of [44,69])box(50+i*3,3,z,3,.55,1.2,i%2?cream:blue)
+ for(let i=0;i<7;i++)for(let j=0;j<4;j++)if(i!==3||j<2)box(53+i*5,3,48+j*5,2.3,2.4,2.3,(i+j)%2?'e68454':'6584aa',true)
+ cone(85,3,62,2.6,2.2,4,blue);cone(85,7,62,2.2,0,1.5,blue);cone(85,8.5,62,.45,.45,1.5,gold);obstacles.push([85,62,3,3])
+ // Ferris wheel
+ const wheel=(i,r,z)=>[-12+Math.cos(i)*r,14+Math.sin(i)*r,z]
+ for(let i=0;i<48;i++){
+  const a=i*Math.PI/24,b=(i+1)*Math.PI/24
+  quad(wheel(a,10,87),wheel(b,10,87),wheel(b,9.3,87),wheel(a,9.3,87),red)
+  if(!(i%4)){
+   const [x,y]=wheel(a,10,87)
+   tri(wheel(a-.025,10,87),wheel(a+.025,10,87),wheel(0,0,87),gold)
+   box(x,y-.8,87,2,1.9,2,[gold,red,'3bcbd5'][i/4%3])
+  }
+ }
+ box(-12,3,87,1.3,12,1.4,blue,true)
+ for(const x of [-29,3]){
+  cone(x,3,81,4,4,3,cream)
+  cone(x,6,81,4.7,.2,5,x<0?red:gold)
+  obstacles.push([x,81,4.3,4.3])
+ }
+ for(const x of [-80,-70])box(x,3,29,.7,5,.7,blue,true)
+ for(let i=0;i<10;i++)for(let j=0;j<2;j++)box(-79.5+i,8+j,29,1,1,.55,(i+j)%2?cream:blue)
+ // Plaza fountain
+ cone(0,3,2,3.4,3.4,.6,cream);cone(0,3.61,2,3,3,.06,'50dafd')
+ cone(0,3.6,2,.5,.5,2,cream);cone(0,5.6,2,.4,1.85,.5,cream);cone(0,6.1,2,1.65,1.65,.07,'55eeff')
+ obstacles.push([0,2,3.65,3.65])
+ for(let j=0;j<2;j++){
+  const x=j?54:62
+  box(x,29,-80,1,4,1,wood,true)
+ }
+ box(58,33,-80,10,1.2,5,red)
+ for(let n=0;n<192;n++){
+  const x=Math.round(Math.sin(n*835.27)*109),z=Math.round(Math.sin(n*37.15)*99),k=((z+128)*257+x+128)*9
+  if(fields[k+3]<9||fields[k+5]<5||Math.abs(fields[k+6])<8||fields[k+7]>.55||z>-55&&z<90&&Math.abs(x)<96||Math.abs(x-58)<13&&z<-60||Math.abs(x+77)<10&&z<-70)continue
+  const y=fields[k+1],h=3+n%5
+  box(x,y-.35,z,.65,h*.6,.65,wood,true)
+  cone(x,y+1,z,h*.35,0,h,'268363',8);cone(x,y+1+h*.42,z,h*.26,0,h*.8,'54ac62',8)
+ }
+ const blocked=new Uint8Array(257*257)
+ for(const [x,z,w,d] of obstacles)for(let j=Math.floor(z-d);j<=Math.ceil(z+d);j++)for(let i=Math.floor(x-w);i<=Math.ceil(x+w);i++)blocked[(j+128)*257+128+i]=1
+ const joined=new Float32Array(geometry.length+props.length)
+ joined.set(geometry);joined.set(props,geometry.length)
+ return {fields,geometry:joined,pieces,obstacles,blocked,propStart:geometry.length/9,propCount:props.length/9}
+
+}
+function blockedTown(x,z){
+ for(const a of landData.obstacles)if(Math.abs(a[0]-x)<a[2]&&Math.abs(a[1]-z)<a[3])return true
+ return false
 }
 function terrainValue(x,z,k=1){
  const u=clamp(x+128,0,255.999),v=clamp(z+128,0,255.999),a=u%1,b=v%1,i=(Math.floor(u)+257*Math.floor(v))*9+k,f=landData.fields
@@ -358,12 +486,14 @@ function landRenderer(){
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  void main(){
  vec2 q=P.xz;
+ if(S.x>900.){gl_FragColor=vec4(F,1.);return;}
  float t=marker.z;
  float n=noise(q*.21), g=noise(q*1.4);
  float shore=F.x+.55*(g-.5);
  vec3 c;
  if(max(abs(q.x),abs(q.y))>120.){
-  float depth=111.*(1.-length((q+vec2(4.,6.))/vec2(120.,110.)))+3.*sin(.106*q.x+.09*q.y)+4.*cos(.12*q.y-.07*q.x)+1.7*sin(.19*q.x-.13*q.y)-12.*smoothstep(0.,70.,q.x)*smoothstep(0.,45.,q.y);
+  vec2 u=abs(q/vec2(120.,108.));u*=u;
+  float depth=110.*(1.-sqrt(sqrt(dot(u,u))))+2.3*sin(q.x*.16-q.y*.07)+2.7*cos(q.y*.17+q.x*.05)+1.4*sin(q.y*.28+q.x*.21);
   shore=mix(shore,depth+.55*(g-.5),smoothstep(120.,127.,max(abs(q.x),abs(q.y))));
  }
  if(shore<0.){
@@ -389,12 +519,19 @@ function landRenderer(){
   }
   float trail=1.-smoothstep(1.52,1.85,F.z+.48*(g-.5));
   c=mix(c,vec3(.928,.727,.435)+.095*(g-.5),trail*smoothstep(1.,4.,shore));
-  if(abs(S.x)<3.9){
+  if(S.y<0.&&S.y> -3.45){
+   float r=abs(S.y);
+   c=vec3(.25,.294,.364);
+   if(r>2.62)c=mod(floor(q.x*.84+q.y*.71),2.)>.5?vec3(.99,.95,.89):vec3(.95,.23,.17);
+   if(q.x> -79.&&q.x< -77.)c=mod(floor(q.x*2.)+floor(q.y*2.),2.)>.5?vec3(.99):vec3(.11);
+  }
+  if(abs(S.x)<3.9&&!(S.y<0.&&S.y> -3.45)){
    float r=abs(S.x);
    vec3 lane=mix(vec3(.32,.37,.435),vec3(.92,.837,.649),smoothstep(2.95,3.12,r));
-   if(abs(r-2.59)<.09||r<.095&&sin(atan((q.y-11.)/32.,(q.x-1.)/56.)*54.)>.1)lane=vec3(1.,.949,.78);
+   if(abs(r-2.59)<.09||r<.095&&sin((q.x+q.y)*1.34)>.1)lane=vec3(1.,.949,.78);
    c=mix(c,lane,1.-smoothstep(3.46,3.8,r));
   }
+  if(abs(q.x-69.)<21.&&abs(q.y-56.)<12.)c=vec3(.78,.69,.59)+mod(floor(q.x/2.)+floor(q.y/2.),2.)*.064;
   float plaza=length(q-vec2(0.,8.));
   if(plaza<13.){
    vec2 tile=q*1.1;tile.x+=mod(floor(tile.y),2.)*.5;
@@ -427,7 +564,7 @@ function landRenderer(){
   gl.uniform4f(loc('lens'),ship.pitch,ship.rise,ship.cy,0)
   gl.uniform4f(loc('marker'),p.x,p.z,clock,ship.view)
   for(const part of landData.pieces)if(Math.abs(part.x-ship.cx)<ship.view*w/h*.5+9&&Math.abs(part.z-ship.cz)<(ship.view*.5+32*ship.rise)/ship.pitch+9)gl.drawArrays(gl.TRIANGLES,part.start,1536)
-  gl.drawArrays(gl.TRIANGLES,256*1536,24)
+  gl.drawArrays(gl.TRIANGLES,256*1536,24);gl.drawArrays(gl.TRIANGLES,landData.propStart,landData.propCount)
  }
 }
 function startTown(){
@@ -439,7 +576,7 @@ function startTown(){
 }
 function pointTown(e){
  const w=cv.clientWidth,h=cv.clientHeight,j=staticPad()
- if(!hand&&e.clientX<w/2&&(Math.hypot(e.clientX-j.x,e.clientY-j.y)<j.size*.68||((save.dynamic||!save.stickVisible)&&e.clientY>=h/2))){
+ if(orbitCam!==3&&!hand&&e.clientX<w/2&&(Math.hypot(e.clientX-j.x,e.clientY-j.y)<j.size*.68||((save.dynamic||!save.stickVisible)&&e.clientY>=h/2))){
   hand=joy(e,false);walkTarget=null;return
  }
  const x=ship.cx+(e.clientX-w/2)*ship.view/h
@@ -467,8 +604,8 @@ function townStep(t,w,h){
  const old=at(p.x,p.z),n=Math.ceil(dt*60)
  for(let i=0;i<n;i++){
   const a=p.x+x*v*dt/n,b=p.z+z*v*dt/n
-  if(terrainValue(a,p.z,3)>-.65)p.x=a
-  if(terrainValue(p.x,b,3)>-.65)p.z=b
+  if(terrainValue(a,p.z,3)>-.65&&!blockedTown(a,p.z))p.x=a
+  if(terrainValue(p.x,b,3)>-.65&&!blockedTown(p.x,b))p.z=b
  }
  const ds=dist(old,p)
  if(ds>.0001)p.yaw=Math.atan2(p.x-old.x,p.z-old.z)
@@ -479,7 +616,7 @@ function townStep(t,w,h){
  ship.pitch=[.74,.67,.81,.86][orbitCam];ship.rise=Math.sqrt(1-ship.pitch**2)
  ship.view=all?Math.max(246,263*h/w):[19,12,59][orbitCam]*Math.max(1,.65*h/w)
  ship.cx=all?0:p.x;ship.cz=all?-6:p.z;ship.cy=all?5:p.alt+1.1
- buttonBomb.hidden=true;showPad()
+ buttonBomb.hidden=true;showPad();if(all)stick.hidden=true
 }
 function townHUD(w,h){
  const c=ink,W=cv.clientWidth,H=cv.clientHeight,p=people[0]
@@ -496,13 +633,16 @@ function townHUD(w,h){
   B.pins=[]
   for(const a of landmarks){
    const [x,y]=screenPoint(a[0],a[1],terrainValue(a[0],a[1])-ship.cy)
-   const title=townName(a),yy=y-17
+   const title=townName(a)
+   let yy=y+12
+   if(W<600)c.font='bold 12px system-ui'
+   for(let j=0;j<8&&B.pins.some(b=>Math.abs(b.x-x)<b.w+c.measureText(title).width/2+11&&Math.abs(b.y-yy)<29);j++)yy+=30
    badge(x,yy,title)
    const width=c.measureText(title).width/2+11
    B.pins.push({x:clamp(x,width+4,W-width-4),y:yy,w:width,land:a})
   }
   const [x,y]=screenPoint(p.x,p.z,p.alt-ship.cy)
-  c.beginPath();c.arc(x,y,6,0,7);c.fillStyle='#ff5241';c.fill();c.strokeStyle='white';c.lineWidth=2;c.stroke();badge(W/2,H-36,localize('Tap a place to walk there','แตะชื่อสถานที่เพื่อเดินไป','点击地名自动行走'))
+  c.beginPath();c.arc(x,y,6,0,7);c.fillStyle='#ff5241';c.fill();c.strokeStyle='white';c.lineWidth=2;c.stroke();badge(W/2,H-18,localize('Tap a place to walk there','แตะชื่อสถานที่เพื่อเดินไป','点击地名自动行走'))
  }else{
   const nearest=landmarks.reduce((a,b)=>Math.hypot(b[0]-p.x,b[1]-p.z)<Math.hypot(a[0]-p.x,a[1]-p.z)?b:a)
   const zone=terrainValue(p.x,p.z,3)<8&&terrainValue(p.x,p.z,4)>.5?landmarks[4]:nearest
@@ -547,7 +687,8 @@ function routeTown(p,dest){
   closed[i]=1
   for(const d of [1,-1,257,-257,258,-258,256,-256]){
    const j=i+d,k=j*9
-   if(closed[j]||f[k+3]<.18)continue
+   if(closed[j]||f[k+3]<.18||landData.blocked[j])continue
+   if(Math.abs(d)===256||Math.abs(d)===258)if(landData.blocked[i+Math.sign(d)*257]||landData.blocked[i+d-Math.sign(d)*257])continue
    const lane=f[k+5]<1.25||Math.abs(f[k+6])<2.6
    const c=cost[i]+(Math.abs(d)===257||Math.abs(d)===1?1:1.4143)*(lane?1:2.6)+Math.max(0,f[k+7]-.54)*9
    if(cost[j]<=c)continue
